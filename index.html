@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#a9ddfa">
+  <link rel="icon" href="data:,">
+  <title>Cloudbound — 3D Flight</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, ui-rounded, "Avenir Next", system-ui, sans-serif; --ink: #14324a; --glass: #ffffffc2; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { color: var(--ink); background: linear-gradient(#a9ddfa, #e1f4ff 72%, #b4e5cf); user-select: none; -webkit-tap-highlight-color: transparent; }
+    #scene { position: fixed; inset: 0; }
+    #scene canvas { display: block; width: 100%; height: 100%; }
+    .hud { position: fixed; z-index: 2; inset: max(20px, env(safe-area-inset-top)) 22px auto; display: flex; align-items: flex-start; justify-content: space-between; pointer-events: none; }
+    .brand { display: flex; align-items: center; gap: 10px; color: #29536a; font-size: 13px; font-weight: 850; letter-spacing: .14em; text-transform: uppercase; text-shadow: 0 1px #fff8; }
+    .brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #fff9; border-radius: 12px; background: #ffffff9c; box-shadow: 0 4px 14px #4e97bd21; font-size: 19px; letter-spacing: 0; }
+    .score-card { min-width: 88px; padding: 8px 16px 9px; border: 1px solid #ffffffa8; border-radius: 16px; background: var(--glass); box-shadow: 0 8px 24px #36759920; text-align: center; backdrop-filter: blur(12px); }
+    .score-label { display: block; color: #537183; font-size: 9px; font-weight: 850; letter-spacing: .19em; }
+    #score { display: block; margin-top: 1px; font-size: 24px; font-weight: 900; line-height: 1; }
+    .sound-button { position: fixed; z-index: 4; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); display: grid; width: 44px; height: 44px; place-items: center; border: 1px solid #ffffffbf; border-radius: 15px; color: var(--ink); background: var(--glass); box-shadow: 0 6px 20px #36759920; font-size: 18px; cursor: pointer; }
+    .sound-button:hover { transform: translateY(-2px); }
+    .overlay { position: fixed; z-index: 3; inset: 0; display: grid; place-items: center; padding: 22px; background: linear-gradient(180deg, #dff5ff12, #163d5918); transition: opacity .25s ease, visibility .25s ease; }
+    .overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .panel { width: min(390px, 100%); padding: 34px 34px 28px; border: 1px solid #ffffffd6; border-radius: 28px; background: #f9fdfff0; box-shadow: 0 24px 80px #2252732b, inset 0 1px #fff; text-align: center; backdrop-filter: blur(18px); animation: arrive .45s cubic-bezier(.2,.8,.2,1) both; }
+    @keyframes arrive { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
+    .eyebrow { margin: 0 0 8px; color: #55a7b0; font-size: 10px; font-weight: 900; letter-spacing: .22em; text-transform: uppercase; }
+    h1 { margin: 0; color: #173c55; font-size: clamp(32px, 8vw, 43px); font-weight: 950; letter-spacing: -.055em; line-height: 1; }
+    .description { max-width: 275px; margin: 13px auto 23px; color: #658092; font-size: 14px; line-height: 1.55; }
+    .play-button { width: 100%; min-height: 52px; border: 0; border-radius: 16px; color: white; background: linear-gradient(135deg, #ffab4d, #f47e50); box-shadow: 0 8px 18px #ee985044, inset 0 1px #ffffff77; font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; transition: transform .16s ease, box-shadow .16s ease; }
+    .play-button:hover { transform: translateY(-2px); box-shadow: 0 11px 22px #ee985055, inset 0 1px #ffffff77; }
+    .play-button:active { transform: translateY(1px); }
+    .hint { margin: 15px 0 0; color: #8299a6; font-size: 11px; font-weight: 700; }
+    .hint kbd { padding: 3px 6px; border: 1px solid #d6e5ec; border-radius: 6px; background: white; color: #527185; font: inherit; }
+    #best-line { margin: 13px 0 0; color: #7b929e; font-size: 11px; font-weight: 750; }
+    .leaderboard { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid #e1edf2; text-align: left; }
+    .leaderboard-title { margin: 0 0 8px; color: #537183; font-size: 10px; font-weight: 900; letter-spacing: .16em; text-align: center; text-transform: uppercase; }
+    .leaderboard-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+    .leaderboard-row { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 9px; color: #527185; background: #edf7fb; font-size: 12px; font-weight: 750; }
+    .leaderboard-empty { color: #8299a6; font-size: 11px; font-weight: 650; text-align: center; }
+    @media (max-width: 520px) { .hud { inset-inline: 16px; } .brand { font-size: 11px; } .brand-mark { width: 31px; height: 31px; } .score-card { min-width: 76px; padding-inline: 12px; } .sound-button { right: 16px; } .panel { padding: 30px 25px 24px; } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <div id="scene" aria-hidden="true"></div>
+  <header class="hud">
+    <div class="brand"><span class="brand-mark">✦</span><span>Cloudbound</span></div>
+    <div class="score-card" aria-live="polite"><span class="score-label">SCORE</span><span id="score">0</span></div>
+  </header>
+  <button class="sound-button" id="sound" aria-label="Turn sound off" title="Toggle sound">♫</button>
+  <main class="overlay" id="overlay">
+    <section class="panel" aria-labelledby="title">
+      <p class="eyebrow" id="eyebrow">A little 3D adventure</p>
+      <h1 id="title">Cloudbound</h1>
+      <p class="description" id="description">Catch the breeze, weave through the sky, and see how far your wings can take you.</p>
+      <button class="play-button" id="play">Take Flight</button>
+      <p class="hint">Press <kbd>SPACE</kbd> or tap to flap</p>
+      <p id="best-line">BEST <span id="best">0</span></p>
+      <section class="leaderboard" aria-labelledby="leaderboard-title">
+        <h2 class="leaderboard-title" id="leaderboard-title">Local leaderboard</h2>
+        <ol class="leaderboard-list" id="leaderboard-list" aria-live="polite"></ol>
+      </section>
+    </section>
+  </main>
+  <script>
+    const mount = document.querySelector("#scene");
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    mount.appendChild(canvas);
+    const overlay = document.querySelector("#overlay");
+    const playButton = document.querySelector("#play");
+    const scoreLabel = document.querySelector("#score");
+    const bestLabel = document.querySelector("#best");
+    const title = document.querySelector("#title");
+    const eyebrow = document.querySelector("#eyebrow");
+    const description = document.querySelector("#description");
+    const soundButton = document.querySelector("#sound");
+    const leaderboardList = document.querySelector("#leaderboard-list");
+
+    const cameraZ = 16;
+    const fov = 42 * Math.PI / 180;
+    let width = innerWidth;
+    let height = innerHeight;
+    let focal = height / (2 * Math.tan(fov / 2));
+    const project = (x, y, z = 0) => {
+      const scale = focal / (cameraZ - z);
+      return { x: width / 2 + x * scale, y: height / 2 - y * scale, scale };
+    };
+    const ellipse = (x, y, rx, ry, fill, z = 0, rotation = 0) => {
+      const p = project(x, y, z);
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, Math.max(.1, rx * p.scale), Math.max(.1, ry * p.scale), rotation, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    };
+    const gradient = (x, y, radius, stops) => {
+      const p = project(x, y);
+      const r = radius * p.scale;
+      const g = ctx.createRadialGradient(p.x - r * .3, p.y - r * .35, r * .06, p.x, p.y, r);
+      for (const [stop, color] of stops) g.addColorStop(stop, color);
+      return g;
+    };
+    function resize() {
+      width = innerWidth;
+      height = innerHeight;
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      focal = height / (2 * Math.tan(fov / 2));
+    }
+
+    const clouds = Array.from({ length: 14 }, (_, i) => ({
+      x: (i % 5) * 5.3 - 10 + Math.random() * 1.8,
+      y: (Math.random() - .5) * 7 + .7,
+      z: -5 - Math.floor(i / 5) * 4,
+      size: .62 + Math.random() * .52
+    }));
+    const hillsFar = Array.from({ length: 10 }, (_, i) => ({
+      x: i * 4.1 - 18, y: -4.3 + (i % 2) * .24, width: 3.3, height: 1.8 + (i % 3) * .22
+    }));
+    const hillsNear = Array.from({ length: 10 }, (_, i) => ({
+      x: i * 4.2 - 18, y: -5.15, width: 3.8, height: 1.25 + (i % 2) * .2
+    }));
+
+    let score = 0;
+    let best = Number(localStorage.getItem("cloudbound-best") || 0);
+    const leaderboardKey = "cloudbound-leaderboard";
+    let state = "ready";
+    let velocity = 0;
+    let elapsed = 0;
+    let muted = false;
+    let audio;
+    let bird = { x: -2.2, y: 0, rotation: 0 };
+    const pipes = [];
+    bestLabel.textContent = best;
+
+    function loadLeaderboard() {
+      const saved = localStorage.getItem(leaderboardKey);
+      if (!saved) return [];
+      try {
+        const entries = JSON.parse(saved);
+        return Array.isArray(entries)
+          ? entries.filter(entry => entry && Number.isInteger(entry.score) && entry.score >= 0).slice(0, 5)
+          : [];
+      } catch (error) {
+        console.warn("Saved leaderboard data could not be read.", error);
+        return [];
+      }
+    }
+
+    let leaderboard = loadLeaderboard();
+    function renderLeaderboard() {
+      leaderboardList.replaceChildren();
+      if (!leaderboard.length) {
+        const empty = document.createElement("li");
+        empty.className = "leaderboard-empty";
+        empty.textContent = "No flights yet — take flight to set a score.";
+        leaderboardList.appendChild(empty);
+        return;
+      }
+      leaderboard.forEach((entry, index) => {
+        const row = document.createElement("li");
+        row.className = "leaderboard-row";
+        row.textContent = `${index + 1}. Pilot`;
+        const scoreText = document.createElement("span");
+        scoreText.textContent = entry.score;
+        row.appendChild(scoreText);
+        leaderboardList.appendChild(row);
+      });
+    }
+
+    function recordScore() {
+      leaderboard = [...leaderboard, { score }]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5);
+      localStorage.setItem(leaderboardKey, JSON.stringify(leaderboard));
+      renderLeaderboard();
+    }
+
+    function drawCloud(cloud) {
+      const { x, y, z, size } = cloud;
+      const p = project(x, y, z);
+      const r = size * p.scale;
+      const g = ctx.createRadialGradient(p.x - r * .15, p.y - r * .3, r * .05, p.x, p.y, r * 1.4);
+      g.addColorStop(0, "#ffffffef");
+      g.addColorStop(1, "#ffffff18");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, r * 1.65, r * .63, -.04, 0, Math.PI * 2);
+      ctx.ellipse(p.x - r * .7, p.y - r * .16, r * .75, r * .72, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + r * .38, p.y - r * .19, r * .95, r * .87, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = .35;
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + r * .15, r * 1.45, r * .3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    function drawHill(hill, color, z) {
+      const p = project(hill.x, hill.y, z);
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, hill.width * p.scale, hill.height * p.scale, 0, Math.PI, 0);
+      ctx.lineTo(p.x + hill.width * p.scale, height);
+      ctx.lineTo(p.x - hill.width * p.scale, height);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+
+    function drawPipeCylinder(x, yBottom, yTop, radius, color, cap = false) {
+      const leftBottom = project(x - radius, yBottom, 0);
+      const rightBottom = project(x + radius, yBottom, 0);
+      const leftTop = project(x - radius, yTop, 0);
+      const rightTop = project(x + radius, yTop, 0);
+      const face = ctx.createLinearGradient(leftTop.x, 0, rightTop.x, 0);
+      face.addColorStop(0, "#25875f");
+      face.addColorStop(.14, color);
+      face.addColorStop(.57, "#7bdda0");
+      face.addColorStop(.86, color);
+      face.addColorStop(1, "#328d69");
+      ctx.beginPath();
+      ctx.moveTo(leftTop.x, leftTop.y);
+      ctx.lineTo(rightTop.x, rightTop.y);
+      ctx.lineTo(rightBottom.x, rightBottom.y);
+      ctx.lineTo(leftBottom.x, leftBottom.y);
+      ctx.closePath();
+      ctx.fillStyle = face;
+      ctx.fill();
+      ctx.strokeStyle = "#288860";
+      ctx.lineWidth = Math.max(1, leftTop.scale * .035);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(leftTop.x + (rightTop.x - leftTop.x) * .23, leftTop.y);
+      ctx.lineTo(leftBottom.x + (rightBottom.x - leftBottom.x) * .23, leftBottom.y);
+      ctx.strokeStyle = "#b0f0bf99";
+      ctx.lineWidth = Math.max(2, leftTop.scale * .12);
+      ctx.stroke();
+      if (cap) {
+        const capTop = project(x, yTop, 0);
+        const capBottom = project(x, yTop - .32, 0);
+        const capRx = .7 * capTop.scale;
+        const capRy = capRx * .3;
+        ctx.fillStyle = "#3eaa79";
+        ctx.fillRect(capTop.x - capRx, capTop.y, capRx * 2, capBottom.y - capTop.y);
+        ctx.fillStyle = "#a0e9b5";
+        ctx.beginPath();
+        ctx.ellipse(capTop.x, capTop.y, capRx, capRy, 0, Math.PI, 0);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(capTop.x, capBottom.y, capRx, capRy, 0, 0, Math.PI);
+        ctx.fillStyle = "#4fb987";
+        ctx.fill();
+        ctx.strokeStyle = "#288860";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+    }
+
+    function drawPipes() {
+      for (const pipe of pipes) {
+        const x = pipe.x;
+        drawPipeCylinder(x, pipe.gapTop, 8.5, .53, "#50b984");
+        drawPipeCylinder(x, -5.7, pipe.gapBottom, .53, "#50b984");
+        drawPipeCylinder(x, pipe.gapTop - .3, pipe.gapTop, .7, "#81d89f", true);
+        drawPipeCylinder(x, pipe.gapBottom, pipe.gapBottom + .3, .7, "#81d89f", true);
+      }
+    }
+
+    function drawBird() {
+      const { x, y } = bird;
+      const p = project(x, y);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(-bird.rotation);
+      const s = p.scale;
+      ctx.shadowColor = "#477a6d55";
+      ctx.shadowBlur = 9 * s;
+      ctx.shadowOffsetY = 5 * s;
+      const body = ctx.createRadialGradient(-.1 * s, -.17 * s, .04 * s, 0, 0, .48 * s);
+      body.addColorStop(0, "#ffe9a4");
+      body.addColorStop(.55, "#ffc44f");
+      body.addColorStop(1, "#e99138");
+      ctx.beginPath();
+      ctx.ellipse(0, 0, .5 * s, .38 * s, 0, 0, Math.PI * 2);
+      ctx.fillStyle = body;
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.fillStyle = "#ffdfa0";
+      ctx.beginPath();
+      const wingBeat = Math.sin(elapsed * (state === "playing" ? 23 : 6)) * .13;
+      ctx.ellipse(-.13 * s, (.08 + wingBeat) * s, .27 * s, .14 * s, -.18 + wingBeat, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f1794d";
+      ctx.beginPath();
+      ctx.moveTo(.39 * s, -.04 * s);
+      ctx.lineTo(.72 * s, .02 * s);
+      ctx.lineTo(.39 * s, .13 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#fffdf2";
+      ctx.beginPath();
+      ctx.ellipse(.2 * s, -.15 * s, .13 * s, .14 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#25394a";
+      ctx.beginPath();
+      ctx.arc(.24 * s, -.15 * s, .058 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawWorld() {
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0, "#9ed8f7");
+      sky.addColorStop(.62, "#daf2ff");
+      sky.addColorStop(1, "#e4f6ed");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, width, height);
+
+      const sun = project(5.5, 3.3, -5);
+      const sunRadius = 1.05 * sun.scale;
+      const glow = ctx.createRadialGradient(sun.x, sun.y, sunRadius * .12, sun.x, sun.y, sunRadius * 2.8);
+      glow.addColorStop(0, "#fff9dbb8");
+      glow.addColorStop(1, "#fff9db00");
+      ctx.fillStyle = glow;
+      ctx.fillRect(sun.x - sunRadius * 3, sun.y - sunRadius * 3, sunRadius * 6, sunRadius * 6);
+      ctx.fillStyle = "#fff7d9";
+      ctx.beginPath();
+      ctx.arc(sun.x, sun.y, sunRadius * .65, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (const cloud of clouds.slice().sort((a, b) => a.z - b.z)) drawCloud(cloud);
+      for (const hill of hillsFar) drawHill(hill, "#abdac3", -3.8);
+      for (const hill of hillsNear) drawHill(hill, "#86cda8", -.5);
+      drawPipes();
+      const groundTop = project(0, -5.48, 0);
+      const groundBottom = project(0, -7, 0);
+      ctx.fillStyle = "#a7df99";
+      ctx.fillRect(0, groundTop.y, width, groundBottom.y - groundTop.y);
+      ctx.fillStyle = "#69bd91";
+      ctx.fillRect(0, groundTop.y + 7, width, height - groundTop.y);
+      ctx.fillStyle = "#d4f0ac";
+      for (let x = -elapsed * 80 % 60; x < width; x += 60) {
+        ctx.beginPath();
+        ctx.ellipse(x, groundTop.y + 14, 14, 3, -.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawBird();
+      const vignette = ctx.createRadialGradient(width / 2, height / 2, height * .25, width / 2, height / 2, height * .85);
+      vignette.addColorStop(0, "#ffffff00");
+      vignette.addColorStop(1, "#386b7b12");
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    function makePair(x = 10.5) {
+      const gap = Math.max(2.5, 3.35 - Math.min(score * .018, .75));
+      const center = (Math.random() - .5) * 2.3;
+      pipes.push({ x, gapTop: center + gap / 2, gapBottom: center - gap / 2, scored: false });
+    }
+
+    function tone(frequency, duration = .09, type = "sine", volume = .045) {
+      if (muted) return;
+      try {
+        audio ??= new AudioContext();
+        if (audio.state === "suspended") audio.resume();
+        const oscillator = audio.createOscillator();
+        const gain = audio.createGain();
+        oscillator.type = type;
+        oscillator.frequency.setValueAtTime(frequency, audio.currentTime);
+        gain.gain.setValueAtTime(volume, audio.currentTime);
+        gain.gain.exponentialRampToValueAtTime(.001, audio.currentTime + duration);
+        oscillator.connect(gain).connect(audio.destination);
+        oscillator.start();
+        oscillator.stop(audio.currentTime + duration);
+      } catch (error) {
+        console.warn("Audio could not be started.", error);
+      }
+    }
+
+    function updateScore(next) {
+      score = next;
+      scoreLabel.textContent = score;
+      if (score > best) {
+        best = score;
+        bestLabel.textContent = best;
+        localStorage.setItem("cloudbound-best", String(best));
+      }
+    }
+
+    function startGame() {
+      pipes.length = 0;
+      updateScore(0);
+      bird = { x: -2.2, y: 0, rotation: 0 };
+      velocity = 0;
+      elapsed = 0;
+      makePair(10.5);
+      makePair(17.2);
+      state = "playing";
+      overlay.classList.add("hidden");
+      flap();
+    }
+
+    function flap() {
+      if (state !== "playing") return;
+      velocity = 6.1;
+      tone(540, .07, "sine", .025);
+    }
+
+    function endGame() {
+      if (state !== "playing") return;
+      state = "over";
+      recordScore();
+      tone(180, .28, "triangle", .065);
+      eyebrow.textContent = score > 0 && score === best ? "New personal best!" : "Flight complete";
+      title.textContent = "Nice flying!";
+      description.textContent = `You made it through ${score} ${score === 1 ? "gate" : "gates"}. Ready for another flight?`;
+      playButton.textContent = "Fly Again";
+      overlay.classList.remove("hidden");
+    }
+
+    function resumeGame() {
+      state = "playing";
+      overlay.classList.add("hidden");
+      playButton.textContent = "Fly Again";
+    }
+
+    playButton.addEventListener("click", () => state === "paused" ? resumeGame() : startGame());
+    soundButton.addEventListener("click", () => {
+      muted = !muted;
+      soundButton.textContent = muted ? "♫̸" : "♫";
+      soundButton.setAttribute("aria-label", muted ? "Turn sound on" : "Turn sound off");
+    });
+    window.addEventListener("keydown", event => {
+      if (event.code === "Space" || event.code === "ArrowUp") {
+        event.preventDefault();
+        if (state === "ready" || state === "over") startGame();
+        else flap();
+      }
+      if (event.code === "Escape" && state === "playing") {
+        state = "paused";
+        title.textContent = "Taking a breather";
+        eyebrow.textContent = "Paused";
+        description.textContent = "Your flight is waiting. Jump back in when you're ready.";
+        playButton.textContent = "Resume Flight";
+        overlay.classList.remove("hidden");
+      }
+    });
+    window.addEventListener("pointerdown", event => {
+      if (event.target.closest("button") || state !== "playing") return;
+      flap();
+    });
+
+    const clock = { last: performance.now() };
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - clock.last) / 1000, .04);
+      clock.last = now;
+      elapsed += dt;
+      if (state === "playing") {
+        velocity -= 13.8 * dt;
+        bird.y += velocity * dt;
+        bird.rotation = Math.max(-.55, Math.min(.55, velocity * .085));
+        if (bird.y < -4.95 || bird.y > 4.7) endGame();
+
+        const speed = 4.4 + Math.min(score * .09, 2);
+        for (const pipe of pipes) {
+          pipe.x -= speed * dt;
+          if (!pipe.scored && pipe.x < bird.x) {
+            pipe.scored = true;
+            updateScore(score + 1);
+            tone(880, .13, "sine", .04);
+          }
+          if (Math.abs(pipe.x - bird.x) < .78 && (bird.y > pipe.gapTop - .43 || bird.y < pipe.gapBottom + .43)) endGame();
+        }
+        while (pipes.length && pipes[0].x < -12) pipes.shift();
+        if (pipes.length < 3 && pipes[pipes.length - 1].x < 5.2) makePair(12.5);
+      } else if (state === "ready" || state === "over") {
+        bird.y = Math.sin(elapsed * 2.3) * .16;
+        bird.rotation = Math.sin(elapsed * 2.4) * .04;
+      }
+      for (const cloud of clouds) {
+        if (state === "playing") {
+          cloud.x -= 1.1 * dt;
+          if (cloud.x < -15) cloud.x = 15 + Math.random() * 5;
+        }
+      }
+      drawWorld();
+    }
+
+    window.addEventListener("resize", resize);
+    renderLeaderboard();
+    resize();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
